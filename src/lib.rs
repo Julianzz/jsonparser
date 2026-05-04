@@ -40,7 +40,7 @@ fn pretty_print_internal(value: &Value, indent: usize, depth: usize, output: &mu
             output.push_str(&format!("{}{{\n", indent_str));
             for (i, k) in keys.iter().enumerate() {
                 let v = obj.get(*k).unwrap();
-                output.push_str(&format!("{}\"{}\": ", " ".repeat(indent * (depth + 1)), k));
+                output.push_str(&format!("{}\"{}\": ", " ".repeat(indent * (depth + 1)), value::escape_string(k)));
                 if v.is_array() || v.is_object() {
                     output.push('\n');
                     pretty_print_internal(v, indent, depth + 1, output);
@@ -84,5 +84,11 @@ mod tests {
         obj.insert("name".to_string(), Value::String("test".to_string()));
         let printed = pretty_print(&Value::Object(obj), 2);
         assert!(printed.contains("\"name\":") && printed.contains("\"test\""));
+    }
+    #[test] fn test_pretty_print_escaped_key() {
+        let mut obj = HashMap::new();
+        obj.insert("key\"x".to_string(), Value::String("val".to_string()));
+        let printed = pretty_print(&Value::Object(obj), 2);
+        assert!(printed.contains("\\\"x\""));
     }
 }

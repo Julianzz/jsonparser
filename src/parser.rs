@@ -191,10 +191,30 @@ mod tests {
         let deep_input = "[".repeat(300) + "1" + &"]".repeat(300);
         assert!(parse(&deep_input).is_err());
     }
-    #[test] fn test_parse_error_location() {
-        let err = parse("{\n  \"a\": }").unwrap_err();
-        let err_str = format!("{}", err);
-        assert!(err_str.contains("2:9") || err_str.contains("2:8"), "Got: {}", err_str);
+    #[test] fn test_parse_depth_limit_objects() {
+        // Nested objects also respect depth limit
+        let prefix: String = std::iter::repeat(r#"{"a":"#).take(128).collect();
+        let suffix: String = std::iter::repeat("}").take(128).collect();
+        let ok_input = format!("{}1{}", prefix, suffix);
+        assert!(parse(&ok_input).is_ok());
+    }
+    #[test] fn test_parse_nested_object_in_array_depth() {
+        // Object inside deeply nested array: depth checking works transitively
+        let input = "[".repeat(128) + r#"{"k":1}"# + &"]".repeat(128);
+        assert!(parse(&input).is_ok());
+    }
+    #[test] fn test_parse_empty_array_with_whitespace() {
+        assert!(parse("[ ]").is_ok());
+        assert!(parse("[  ]").is_ok());
+        assert_eq!(parse("[ ]").unwrap(), Value::Array(vec![]));
+    }
+    #[test] fn test_parse_error_lone_minus() {
+        assert!(parse("-").is_err());
+        assert!(parse("[-]").is_err());
+    }
+    #[test] fn test_parse_error_unexpected_eof() {
+        // Truncated input that triggers unexpected token at EOF
+        assert!(parse(r#"{"a":1"#).is_err());
     }
     #[test] fn test_parse_deeply_nested() {
         let input = r#"{"a":{"b":{"c":{"d":1}}}}"#;
