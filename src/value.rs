@@ -172,22 +172,27 @@ impl Value {
 
 pub fn escape_string(s: &str) -> String {
     let mut result = String::with_capacity(s.len());
+    escape_string_into(s, &mut result);
+    result
+}
+
+pub fn escape_string_into(s: &str, out: &mut String) {
     for ch in s.chars() {
         match ch {
-            '"' => result.push_str("\\\""),
-            '\\' => result.push_str("\\\\"),
-            '\u{0008}' => result.push_str("\\b"),
-            '\u{000C}' => result.push_str("\\f"),
-            '\n' => result.push_str("\\n"),
-            '\r' => result.push_str("\\r"),
-            '\t' => result.push_str("\\t"),
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{0008}' => out.push_str("\\b"),
+            '\u{000C}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
             ch if ch.is_control() => {
-                result.push_str(&format!("\\u{:04X}", ch as u32));
+                use std::fmt::Write;
+                let _ = write!(out, "\\u{:04X}", ch as u32);
             }
-            ch => result.push(ch),
+            ch => out.push(ch),
         }
     }
-    result
 }
 
 impl fmt::Display for Value {

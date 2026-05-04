@@ -54,7 +54,8 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_value(&mut self) -> Result<Value, JsonError> {
-        match &self.current.clone() {
+        // Match by reference to avoid Token::clone on hot path
+        match &self.current {
             Token::Null => { self.advance()?; Ok(Value::Null) }
             Token::True => { self.advance()?; Ok(Value::Bool(true)) }
             Token::False => { self.advance()?; Ok(Value::Bool(false)) }

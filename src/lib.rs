@@ -14,7 +14,7 @@ pub use parser::parse;
 pub use patch::{apply_patch, JsonPatchError};
 pub use query::Query;
 pub use schema::{validate as validate_schema, ValidationError};
-pub use value::{Number, Value};
+pub use value::{escape_string, escape_string_into, Number, Value};
 
 /// Parse a single JSON value, consuming the entire input.
 /// For streaming/lazy parsing, use `Lexer` directly via `lexer::Lexer::new(input)`.
@@ -36,30 +36,41 @@ fn pretty_print_internal(value: &Value, indent: usize, depth: usize, output: &mu
 }
 
 fn pretty_print_internal_opts(value: &Value, indent: usize, depth: usize, output: &mut String, sort_keys: bool) {
-    let indent_str = " ".repeat(indent * depth);
+    let indent_str = make_indent(indent * depth);
     match value {
-        Value::Null => output.push_str(&format!("{}null", indent_str)),
-        Value::Bool(b) => output.push_str(&format!("{}{}", indent_str, b)),
-        Value::Number(n) => output.push_str(&format!("{}{}", indent_str, n)),
-        Value::String(s) => output.push_str(&format!("{}\"{}\"", indent_str, value::escape_string(s))),
+        Value::Null => { output.push_str(&indent_str); output.push_str("null"); }
+        Value::Bool(b) => { output.push_str(&indent_str); push_bool(output, *b); }
+        Value::Number(n) => { output.push_str(&indent_str); push_display(output, n); }
+        Value::String(s) => {
+            output.push_str(&indent_str);
+            output.push('"');
+            value::escape_string_into(s, output);
+            output.push('"');
+        }
         Value::Array(arr) => {
-            if arr.is_empty() { output.push_str(&format!("{}[]", indent_str)); return; }
-            output.push_str(&format!("{}[\n", indent_str));
+            if arr.is_empty() { output.push_str(&indent_str); output.push_str("[]"); return; }
+            output.push_str(&indent_str);
+            output.push_str("[\n");
             for (i, v) in arr.iter().enumerate() {
                 pretty_print_internal(v, indent, depth + 1, output);
                 if i < arr.len() - 1 { output.push(','); }
                 output.push('\n');
             }
-            output.push_str(&format!("{}]", " ".repeat(indent * depth)));
+            output.push_str(&make_indent(indent * depth));
+            output.push(']');
         }
         Value::Object(obj) => {
-            if obj.is_empty() { output.push_str(&format!("{}{{}}", indent_str)); return; }
+            if obj.is_empty() { output.push_str(&indent_str); output.push_str("{}"); return; }
             let mut keys: Vec<_> = obj.keys().collect();
             if sort_keys { keys.sort(); }
-            output.push_str(&format!("{}{{\n", indent_str));
+            output.push_str(&indent_str);
+            output.push_str("{\n");
             for (i, k) in keys.iter().enumerate() {
                 let v = obj.get(*k).unwrap();
-                output.push_str(&format!("{}\"{}\": ", " ".repeat(indent * (depth + 1)), value::escape_string(k)));
+                output.push_str(&make_indent(indent * (depth + 1)));
+                output.push('"');
+                value::escape_string_into(k, output);
+                output.push_str("\": ");
                 if v.is_array() || v.is_object() {
                     output.push('\n');
                     pretty_print_internal(v, indent, depth + 1, output);
@@ -69,9 +80,23 @@ fn pretty_print_internal_opts(value: &Value, indent: usize, depth: usize, output
                 if i < keys.len() - 1 { output.push(','); }
                 output.push('\n');
             }
-            output.push_str(&format!("{}}}", " ".repeat(indent * depth)));
+            output.push_str(&make_indent(indent * depth));
+            output.push('}');
         }
     }
+}
+
+#[inline]
+fn make_indent(n: usize) -> String {
+    " ".repeat(n)
+}
+
+#[inline]
+fn push_bool(out: &mut String, b: bool) { if b { out.push_str("true") } else { out.push_str("false") } }
+
+fn push_display<T: std::fmt::Display>(out: &mut String, v: T) {
+    use std::fmt::Write;
+    let _ = write!(out, "{}", v);
 }
 
 #[cfg(test)]

@@ -50,7 +50,8 @@ impl<'a> Lexer<'a> {
 
     fn skip_whitespace(&mut self) {
         while let Some(ch) = self.current {
-            if ch.is_whitespace() { self.advance(); } else { break; }
+            // JSON only defines ASCII whitespace: space, tab, newline, carriage return
+            if matches!(ch, ' ' | '\t' | '\n' | '\r') { self.advance(); } else { break; }
         }
     }
 
