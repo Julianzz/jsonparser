@@ -110,4 +110,13 @@ mod tests {
         let printed = pretty_print(&Value::Object(obj), 2);
         assert!(printed.contains("\\\"x\""));
     }
+    #[test] fn test_pretty_print_unsorted() {
+        let mut obj = HashMap::new();
+        obj.insert("b".to_string(), Value::Number(1.into()));
+        obj.insert("a".to_string(), Value::Number(2.into()));
+        let sorted = pretty_print_opts(&Value::Object(obj.clone()), 2, true);
+        let unsorted = pretty_print_opts(&Value::Object(obj), 2, false);
+        assert!(sorted.contains("\"a\""), "sorted should have a before b");
+        assert_ne!(sorted, unsorted, "unsorted may differ from sorted");
+    }
 }

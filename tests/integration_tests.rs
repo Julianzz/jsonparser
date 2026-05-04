@@ -100,3 +100,19 @@ use predicates::prelude::*;
     cmd.write_stdin("{\"a\":01}");
     cmd.assert().failure().stderr(predicate::str::contains("Leading zeros"));
 }
+#[test] fn test_cli_sort_keys() {
+    let mut cmd = Command::cargo_bin("jsonparse").unwrap();
+    cmd.arg("--sort-keys"); cmd.write_stdin(r#"{"b":2,"a":1}"#);
+    cmd.assert().success();
+}
+#[test] fn test_cli_comparison_gt() {
+    let mut cmd = Command::cargo_bin("jsonparse").unwrap();
+    cmd.arg("items.age>18"); cmd.write_stdin(r#"{"items":[{"age":20},{"age":15}]}"#);
+    cmd.assert().success().stdout(predicate::str::contains("20"));
+}
+#[test] fn test_cli_filter_or() {
+    let mut cmd = Command::cargo_bin("jsonparse").unwrap();
+    cmd.arg("items.tag=rust OR items.tag=go");
+    cmd.write_stdin(r#"{"items":[{"tag":"rust"},{"tag":"go"},{"tag":"py"}]}"#);
+    cmd.assert().success().stdout(predicate::str::contains("rust")).stdout(predicate::str::contains("go"));
+}

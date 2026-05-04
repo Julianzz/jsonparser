@@ -483,4 +483,25 @@ mod tests {
         ]);
         assert_eq!(Query::filter(&v, "items.name=Bob").unwrap().len(), 0);
     }
+    #[test] fn test_filter_or_overlap() {
+        // OR with overlapping results should not duplicate
+        let v = make_items(vec![
+            vec![("tag", Value::String("rust".to_string())), ("val", Value::Number(1.into()))],
+            vec![("tag", Value::String("go".to_string())), ("val", Value::Number(2.into()))],
+        ]);
+        let r = Query::filter(&v, "items.val>0 OR items.tag=rust").unwrap();
+        assert_eq!(r.len(), 2);
+    }
+    #[test] fn test_filter_nonexistent_field() {
+        let v = make_items(vec![vec![("name", Value::String("a".to_string()))]]);
+        assert_eq!(Query::filter(&v, "items.nope=1").unwrap().len(), 0);
+    }
+    #[test] fn test_filter_int_float_mix() {
+        // Filter with integer value matching float field
+        let v = make_items(vec![
+            vec![("val", Value::Number(Number::Float(10.0)))],
+            vec![("val", Value::Number(Number::Float(20.0)))],
+        ]);
+        assert_eq!(Query::filter(&v, "items.val>15").unwrap().len(), 1);
+    }
 }

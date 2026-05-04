@@ -282,4 +282,17 @@ mod tests {
         obj.insert("extra".into(), Value::Null);
         assert!(validate(&Value::Object(obj), &s).is_err());
     }
+    #[test] fn test_max_length() {
+        let s = schema(r#"{"type":"string","maxLength":5}"#);
+        assert!(validate(&Value::String("hello".into()), &s).is_ok());
+        assert!(validate(&Value::String("too long".into()), &s).is_err());
+    }
+    #[test] fn test_nested_schema() {
+        let s = schema(r#"{"type":"object","properties":{"user":{"type":"object","properties":{"name":{"type":"string"}}}}}"#);
+        let mut inner = HashMap::new();
+        inner.insert("name".into(), Value::String("Alice".into()));
+        let mut outer = HashMap::new();
+        outer.insert("user".into(), Value::Object(inner));
+        assert!(validate(&Value::Object(outer), &s).is_ok());
+    }
 }

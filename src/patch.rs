@@ -263,4 +263,15 @@ mod tests {
         let v = patch(r#"{"a/b":0}"#, r#"[{"op":"replace","path":"/a~1b","value":99}]"#).unwrap();
         assert_eq!(v.get("a/b").unwrap().as_i64(), Some(99));
     }
+    #[test] fn test_add_array_dash() {
+        let v = patch(r#"{"arr":[1]}"#, r#"[{"op":"add","path":"/arr/-","value":2}]"#).unwrap();
+        let arr = v.get("arr").unwrap().as_array().unwrap();
+        assert_eq!(arr.len(), 2);
+        assert_eq!(arr[1].as_i64(), Some(2));
+    }
+    #[test] fn test_invalid_op() {
+        let mut v = parse(r#"{"a":1}"#).unwrap();
+        let p = parse(r#"[{"op":"unknown","path":"/a"}]"#).unwrap();
+        assert!(apply_patch(&mut v, &p).is_err());
+    }
 }

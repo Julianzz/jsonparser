@@ -415,4 +415,12 @@ mod tests {
         assert_eq!(v.get("age").unwrap(), &vi(30));
         assert_eq!(v.get("meta").unwrap().get("$id").unwrap(), &vs("x-1"));
     }
+    #[test] fn test_hex_escape_in_string() {
+        assert_eq!(parse_json5(r#""\x41\x42""#).unwrap(), vs("AB"));
+    }
+    #[test] fn test_empty_object_trailing() {
+        let v = parse_json5("{}").unwrap();
+        assert!(v.is_object());
+        assert_eq!(v.as_object().unwrap().len(), 0);
+    }
 }
