@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use colored::*;
 use std::io::{self, Read};
 
-use jsonparse::{parse, pretty_print, Query, Value};
+use jsonparse::{parse, pretty_print_opts, Query, Value};
 
 pub fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
@@ -10,6 +10,7 @@ pub fn run() -> Result<()> {
 
     let mut no_color = false;
     let mut raw_output = false;
+    let mut sort_keys = false;
     let mut file_input: Option<&str> = None;
     let mut query: Option<&str> = None;
 
@@ -18,6 +19,7 @@ pub fn run() -> Result<()> {
         match user_args[i].as_str() {
             "-h" | "--help" => { print_help(); return Ok(()); }
             "--no-color" => { no_color = true; i += 1; }
+            "--sort-keys" => { sort_keys = true; i += 1; }
             "-r" | "--raw-output" => { raw_output = true; i += 1; }
             "-f" | "--file" => {
                 i += 1;
@@ -25,7 +27,7 @@ pub fn run() -> Result<()> {
                 else { eprintln!("{}", "Error: --file requires a path argument".red()); std::process::exit(1); }
             }
             "-l" | "--lines" => {
-                return handle_ndjson(no_color, raw_output);
+                return handle_ndjson(no_color, raw_output, sort_keys);
             }
             arg if !arg.starts_with('-') => { query = Some(arg); i += 1; }
             _ => { eprintln!("{}: {}", "Unknown flag".red(), user_args[i]); std::process::exit(1); }
@@ -49,23 +51,26 @@ pub fn run() -> Result<()> {
 
     if let Some(q) = query {
         let q = q.trim();
-        if q.contains('=') {
+        // Detect filter: contains comparison operators or boolean AND/OR
+        let is_filter = q.contains('=') || q.contains('>') || q.contains('<')
+            || q.contains("!=") || q.contains(" AND ") || q.contains(" OR ");
+        if is_filter {
             let results = Query::filter(&value, q).context(format!("Invalid filter: {}", q))?;
-            print_filtered_results(&results, no_color, raw_output)?;
+            print_filtered_results(&results, no_color, raw_output, sort_keys)?;
         } else {
             let result = Query::query(&value, q).context(format!("Invalid query: {}", q))?;
             match result {
-                Some(v) => print_value(v, no_color, raw_output)?,
+                Some(v) => print_value(v, no_color, raw_output, sort_keys)?,
                 None => { if !raw_output { println!("null"); } }
             }
         }
     } else {
-        print_value(&value, no_color, raw_output)?;
+        print_value(&value, no_color, raw_output, sort_keys)?;
     }
     Ok(())
 }
 
-fn handle_ndjson(no_color: bool, raw_output: bool) -> Result<()> {
+fn handle_ndjson(no_color: bool, raw_output: bool, sort_keys: bool) -> Result<()> {
     let mut input = String::new();
     io::stdin().read_to_string(&mut input).context("Failed to read from stdin")?;
     let mut first = true;
@@ -76,7 +81,7 @@ fn handle_ndjson(no_color: bool, raw_output: bool) -> Result<()> {
             Ok(value) => {
                 if !first { println!(); }
                 first = false;
-                print_value(&value, no_color, raw_output)?;
+                print_value(&value, no_color, raw_output, sort_keys)?;
             }
             Err(e) => {
                 eprintln!("{}: {}", "Parse error".red(), e);
@@ -98,6 +103,7 @@ fn print_help() {
     println!("  -f, --file PATH   Read JSON from file instead of stdin");
     println!("  -r, --raw-output  Output strings without quotes (like jq -r)");
     println!("  --no-color        Disable colored output");
+    println!("  --sort-keys       Sort object keys in output (default)");
     println!("  -l, --lines       Parse input as JSON Lines (NDJSON)");
     println!();
     println!("{}", "QUERIES:".bold());
@@ -110,7 +116,7 @@ fn print_help() {
     println!("  jsonparse --no-color -r user.name < data.json");
 }
 
-fn print_value(value: &Value, no_color: bool, raw_output: bool) -> Result<()> {
+fn print_value(value: &Value, no_color: bool, raw_output: bool, sort_keys: bool) -> Result<()> {
     if raw_output {
         match value {
             Value::String(s) => { println!("{}", s); return Ok(()); }
@@ -120,23 +126,23 @@ fn print_value(value: &Value, no_color: bool, raw_output: bool) -> Result<()> {
             _ => {}
         }
     }
-    let output = pretty_print(value, 2);
+    let output = pretty_print_opts(value, 2, sort_keys);
     let display = if no_color { output } else { colorize_json(&output) };
     println!("{}", display);
     Ok(())
 }
 
-fn print_filtered_results(results: &Vec<&Value>, no_color: bool, raw_output: bool) -> Result<()> {
+fn print_filtered_results(results: &Vec<&Value>, no_color: bool, raw_output: bool, sort_keys: bool) -> Result<()> {
     if results.is_empty() {
         if !raw_output { println!("[]"); }
         return Ok(());
     }
     if results.len() == 1 {
-        print_value(results[0], no_color, raw_output)?;
+        print_value(results[0], no_color, raw_output, sort_keys)?;
     } else {
         if !raw_output { println!("["); }
         for (i, v) in results.iter().enumerate() {
-            let output = pretty_print(v, 2);
+            let output = pretty_print_opts(v, 2, sort_keys);
             let display = if no_color { output } else { colorize_json(&output) };
             for line in display.lines() {
                 println!("  {}", line);

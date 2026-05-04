@@ -5,18 +5,31 @@ pub mod query;
 pub mod value;
 
 pub use error::{JsonError, Location};
+pub use lexer::{Lexer, Token};
 pub use parser::parse;
 pub use query::Query;
 pub use value::{Number, Value};
 
-/// Pretty-print a JSON value with indentation.
+/// Parse a single JSON value, consuming the entire input.
+/// For streaming/lazy parsing, use `Lexer` directly via `lexer::Lexer::new(input)`.
+
+/// Pretty-print a JSON value with indentation. Keys are sorted by default.
 pub fn pretty_print(value: &Value, indent: usize) -> String {
+    pretty_print_opts(value, indent, true)
+}
+
+/// Pretty-print with optional key sorting.
+pub fn pretty_print_opts(value: &Value, indent: usize, sort_keys: bool) -> String {
     let mut output = String::new();
-    pretty_print_internal(value, indent, 0, &mut output);
+    pretty_print_internal_opts(value, indent, 0, &mut output, sort_keys);
     output
 }
 
 fn pretty_print_internal(value: &Value, indent: usize, depth: usize, output: &mut String) {
+    pretty_print_internal_opts(value, indent, depth, output, true);
+}
+
+fn pretty_print_internal_opts(value: &Value, indent: usize, depth: usize, output: &mut String, sort_keys: bool) {
     let indent_str = " ".repeat(indent * depth);
     match value {
         Value::Null => output.push_str(&format!("{}null", indent_str)),
@@ -36,7 +49,7 @@ fn pretty_print_internal(value: &Value, indent: usize, depth: usize, output: &mu
         Value::Object(obj) => {
             if obj.is_empty() { output.push_str(&format!("{}{{}}", indent_str)); return; }
             let mut keys: Vec<_> = obj.keys().collect();
-            keys.sort();
+            if sort_keys { keys.sort(); }
             output.push_str(&format!("{}{{\n", indent_str));
             for (i, k) in keys.iter().enumerate() {
                 let v = obj.get(*k).unwrap();
