@@ -1,13 +1,19 @@
 pub mod error;
+pub mod json5;
 pub mod lexer;
 pub mod parser;
+pub mod patch;
 pub mod query;
+pub mod schema;
 pub mod value;
 
 pub use error::{JsonError, Location};
+pub use json5::parse_json5;
 pub use lexer::{Lexer, Token};
 pub use parser::parse;
+pub use patch::{apply_patch, JsonPatchError};
 pub use query::Query;
+pub use schema::{validate as validate_schema, ValidationError};
 pub use value::{Number, Value};
 
 /// Parse a single JSON value, consuming the entire input.
