@@ -21,6 +21,9 @@ pub enum JsonError {
     #[error("Invalid number at {0}")]
     InvalidNumber(Location),
 
+    #[error("Leading zeros not allowed at {0}")]
+    LeadingZero(Location),
+
     #[error("Unexpected end of input at {0}")]
     UnexpectedEndOfInput(Location),
 
@@ -30,6 +33,9 @@ pub enum JsonError {
         found: String,
         location: Location,
     },
+
+    #[error("Maximum nesting depth exceeded at {0}")]
+    MaxDepthExceeded(Location),
 
     #[error("Invalid query path: {0}")]
     InvalidQuery(String),

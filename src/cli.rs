@@ -6,50 +6,83 @@ use jsonparse::{parse, pretty_print, Query, Value};
 
 pub fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
-
-    // Skip the program name, filter out cargo's `--` separator
     let user_args: Vec<&String> = args.iter().skip(1).filter(|a| *a != "--").collect();
 
-    if !user_args.is_empty() && (user_args[0] == "-h" || user_args[0] == "--help") {
-        print_help();
-        return Ok(());
+    let mut no_color = false;
+    let mut raw_output = false;
+    let mut file_input: Option<&str> = None;
+    let mut query: Option<&str> = None;
+
+    let mut i = 0;
+    while i < user_args.len() {
+        match user_args[i].as_str() {
+            "-h" | "--help" => { print_help(); return Ok(()); }
+            "--no-color" => { no_color = true; i += 1; }
+            "-r" | "--raw-output" => { raw_output = true; i += 1; }
+            "-f" | "--file" => {
+                i += 1;
+                if i < user_args.len() { file_input = Some(user_args[i]); i += 1; }
+                else { eprintln!("{}", "Error: --file requires a path argument".red()); std::process::exit(1); }
+            }
+            "-l" | "--lines" => {
+                return handle_ndjson(no_color, raw_output);
+            }
+            arg if !arg.starts_with('-') => { query = Some(arg); i += 1; }
+            _ => { eprintln!("{}: {}", "Unknown flag".red(), user_args[i]); std::process::exit(1); }
+        }
     }
 
-    let mut input = String::new();
-    io::stdin()
-        .read_to_string(&mut input)
-        .context("Failed to read from stdin")?;
+    let input = if let Some(path) = file_input {
+        std::fs::read_to_string(path).context(format!("Failed to read file: {}", path))?
+    } else {
+        let mut s = String::new();
+        io::stdin().read_to_string(&mut s).context("Failed to read from stdin")?;
+        s
+    };
 
     if input.trim().is_empty() {
         eprintln!("{}", "Error: No input provided".red());
-        eprintln!("Usage: echo '{{...}}' | jsonparse [query]");
         std::process::exit(1);
     }
 
     let value = parse(&input).context("Failed to parse JSON")?;
 
-    let query = user_args.get(0);
-
     if let Some(q) = query {
         let q = q.trim();
         if q.contains('=') {
-            let results = Query::filter(&value, q)
-                .context(format!("Invalid filter query: {}", q))?;
-            print_filtered_results(&results)?;
+            let results = Query::filter(&value, q).context(format!("Invalid filter: {}", q))?;
+            print_filtered_results(&results, no_color, raw_output)?;
         } else {
-            let result = Query::query(&value, q)
-                .context(format!("Invalid query path: {}", q))?;
+            let result = Query::query(&value, q).context(format!("Invalid query: {}", q))?;
             match result {
-                Some(v) => print_value(v)?,
-                None => {
-                    println!("{}", "null".bright_black());
-                }
+                Some(v) => print_value(v, no_color, raw_output)?,
+                None => { if !raw_output { println!("null"); } }
             }
         }
     } else {
-        print_value(&value)?;
+        print_value(&value, no_color, raw_output)?;
     }
+    Ok(())
+}
 
+fn handle_ndjson(no_color: bool, raw_output: bool) -> Result<()> {
+    let mut input = String::new();
+    io::stdin().read_to_string(&mut input).context("Failed to read from stdin")?;
+    let mut first = true;
+    for line in input.lines() {
+        let line = line.trim();
+        if line.is_empty() { continue; }
+        match parse(line) {
+            Ok(value) => {
+                if !first { println!(); }
+                first = false;
+                print_value(&value, no_color, raw_output)?;
+            }
+            Err(e) => {
+                eprintln!("{}: {}", "Parse error".red(), e);
+            }
+        }
+    }
     Ok(())
 }
 
@@ -57,74 +90,115 @@ fn print_help() {
     println!("{}", "jsonparse - A JSON parser and query tool".bold().underline());
     println!();
     println!("{}", "USAGE:".bold());
-    println!("  echo '{{...}}' | jsonparse [QUERY]");
+    println!("  echo '{{...}}' | jsonparse [OPTIONS] [QUERY]");
+    println!("  jsonparse --file data.json [OPTIONS] [QUERY]");
+    println!();
+    println!("{}", "OPTIONS:".bold());
+    println!("  -h, --help        Show this help message");
+    println!("  -f, --file PATH   Read JSON from file instead of stdin");
+    println!("  -r, --raw-output  Output strings without quotes (like jq -r)");
+    println!("  --no-color        Disable colored output");
+    println!("  -l, --lines       Parse input as JSON Lines (NDJSON)");
     println!();
     println!("{}", "QUERIES:".bold());
-    println!("  path               Dot-separated path (e.g., user.name, items.0)");
-    println!("  field=value        Filter array items where field equals value");
+    println!("  path              Dot or bracket notation (e.g., user.name, items[0])");
+    println!("  field=value       Filter array items where field equals value");
     println!();
     println!("{}", "EXAMPLES:".bold());
     println!("  echo '{{\"name\":\"Alice\"}}' | jsonparse");
-    println!("  echo '{{\"user\":{{\"name\":\"Bob\"}}}}' | jsonparse user.name");
-    println!("  echo '{{\"items\":[{{\"x\":1}},{{\"x\":2}}]}}' | jsonparse 'items.x=1'");
-    println!();
-    println!("  {} No query = pretty-print the entire JSON", "Note:".italic());
+    println!("  jsonparse --file data.json user.name");
+    println!("  jsonparse --no-color -r user.name < data.json");
 }
 
-fn print_value(value: &Value) -> Result<()> {
+fn print_value(value: &Value, no_color: bool, raw_output: bool) -> Result<()> {
+    if raw_output {
+        match value {
+            Value::String(s) => { println!("{}", s); return Ok(()); }
+            Value::Number(n) => { println!("{}", n); return Ok(()); }
+            Value::Bool(b) => { println!("{}", b); return Ok(()); }
+            Value::Null => { return Ok(()); }
+            _ => {}
+        }
+    }
     let output = pretty_print(value, 2);
-    let colored_output = colorize_json(&output);
-    println!("{}", colored_output);
+    let display = if no_color { output } else { colorize_json(&output) };
+    println!("{}", display);
     Ok(())
 }
 
-fn print_filtered_results(results: &Vec<&Value>) -> Result<()> {
+fn print_filtered_results(results: &Vec<&Value>, no_color: bool, raw_output: bool) -> Result<()> {
     if results.is_empty() {
-        println!("{}", "[]".white());
+        if !raw_output { println!("[]"); }
         return Ok(());
     }
     if results.len() == 1 {
-        print_value(results[0])?;
+        print_value(results[0], no_color, raw_output)?;
     } else {
-        println!("{}", "[".white());
+        if !raw_output { println!("["); }
         for (i, v) in results.iter().enumerate() {
             let output = pretty_print(v, 2);
-            let colored = colorize_json(&output);
-            for line in colored.lines() {
+            let display = if no_color { output } else { colorize_json(&output) };
+            for line in display.lines() {
                 println!("  {}", line);
             }
-            if i < results.len() - 1 {
-                println!("{},", "".white());
-            }
+            if i < results.len() - 1 && !raw_output { println!("  ,"); }
         }
-        println!("{}", "]".white());
+        if !raw_output { println!("]"); }
     }
     Ok(())
 }
 
+/// Colorize JSON output. Uses pretty_print's output (already escaped) and applies
+/// color based on position within object structure, not heuristic string matching.
 fn colorize_json(input: &str) -> String {
     let mut output = String::new();
+    let mut expecting_key = true;
+
     for line in input.lines() {
         let trimmed = line.trim_start();
         let indent = line.len() - trimmed.len();
         let indent_str = " ".repeat(indent);
 
-        if trimmed.starts_with('"') && trimmed.contains("\":") {
-            if let Some(pos) = trimmed.find("\":") {
-                let key = &trimmed[..pos + 2];
-                let rest = &trimmed[pos + 2..];
-                let colored_key = key.blue().to_string();
-                let colored_rest = colorize_value(rest.trim_start());
-                output.push_str(&format!("{}{} {}", indent_str, colored_key, colored_rest));
+        if trimmed.starts_with('"') {
+            let has_colon = trimmed.contains("\":");
+
+            if has_colon && expecting_key {
+                // Object key: "key": ...
+                if let Some(colon_pos) = trimmed.find("\":") {
+                    let key_part = &trimmed[..colon_pos + 2];
+                    let rest = &trimmed[colon_pos + 2..];
+                    let rest_trimmed = rest.trim_start();
+                    let rest_indent = rest.len() - rest_trimmed.len();
+                    output.push_str(&format!("{}{}{} {}{}",
+                        indent_str,
+                        key_part.blue(),
+                        " ".repeat(rest_indent),
+                        colorize_value(rest_trimmed),
+                        if rest_trimmed.ends_with(',') { ",".white().to_string() } else { String::new() },
+                    ));
+                }
             } else {
+                // String value (not a key)
+                // Check if it's inside an object (previous line was key: value) or array
+                // Detecting: if it's a standalone string line without colon after it
                 output.push_str(&format!("{}{}", indent_str, colorize_value(trimmed)));
+                expecting_key = trimmed.ends_with(',');
             }
-        } else if trimmed == "[" || trimmed == "]" || trimmed == "{" || trimmed == "}" {
+        } else if trimmed == "[" || trimmed == "]" {
             output.push_str(&format!("{}{}", indent_str, trimmed.white()));
+            expecting_key = trimmed == "[";
+        } else if trimmed == "{" || trimmed == "}" {
+            output.push_str(&format!("{}{}", indent_str, trimmed.white()));
+            expecting_key = trimmed != "}";
         } else if trimmed == "," {
             output.push_str(&format!("{}{}", indent_str, trimmed.white()));
+            expecting_key = true;
+        } else if trimmed == "null" {
+            output.push_str(&format!("{}{}", indent_str, trimmed.bright_black()));
+            expecting_key = false;
         } else {
             output.push_str(&format!("{}{}", indent_str, colorize_value(trimmed)));
+            expecting_key = false;
         }
         output.push('\n');
     }
@@ -140,9 +214,8 @@ fn colorize_value(val: &str) -> String {
     } else if trimmed == "true" || trimmed == "false" {
         format!("{}{}", trimmed.yellow(), suffix.white())
     } else if trimmed.starts_with('"') && trimmed.ends_with('"') {
-        // Strings are already escaped by pretty_print, just colorize
         format!("{}{}", trimmed.green(), suffix.white())
-    } else if trimmed.parse::<f64>().is_ok() {
+    } else if trimmed.parse::<f64>().is_ok() || trimmed == "0" {
         format!("{}{}", trimmed.cyan(), suffix.white())
     } else {
         format!("{}{}", trimmed.white(), suffix.white())
