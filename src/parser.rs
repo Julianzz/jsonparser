@@ -1,4 +1,4 @@
-use crate::error::JsonError;
+use crate::error::{JsonError, Location};
 use crate::lexer::{Lexer, Token};
 use crate::value::Value;
 use std::collections::HashMap;
@@ -7,24 +7,24 @@ use std::collections::HashMap;
 pub struct Parser<'a> {
     lexer: Lexer<'a>,
     current: Token,
-    position: usize,
 }
 
 impl<'a> Parser<'a> {
     pub fn new(input: &'a str) -> Result<Self, JsonError> {
         let mut lexer = Lexer::new(input);
         let current = lexer.next_token()?;
-        Ok(Parser {
-            lexer,
-            current,
-            position: 0,
-        })
+        Ok(Parser { lexer, current })
     }
 
     /// Advance to the next token.
     fn advance(&mut self) -> Result<(), JsonError> {
         self.current = self.lexer.next_token()?;
         Ok(())
+    }
+
+    /// Get current location from lexer.
+    fn loc(&self) -> Location {
+        Location::new(self.lexer.line(), self.lexer.column())
     }
 
     /// Expect the current token to be of a specific type.
@@ -36,7 +36,7 @@ impl<'a> Parser<'a> {
             Err(JsonError::ExpectedToken {
                 expected: format!("{:?}", expected),
                 found: format!("{:?}", self.current),
-                position: self.position,
+                location: self.loc(),
             })
         }
     }
@@ -47,7 +47,7 @@ impl<'a> Parser<'a> {
         if self.current != Token::Eof {
             return Err(JsonError::UnexpectedToken(
                 format!("{:?}", self.current),
-                self.position,
+                self.loc(),
             ));
         }
         Ok(value)
@@ -81,7 +81,7 @@ impl<'a> Parser<'a> {
             Token::LeftBrace => self.parse_object(),
             _ => Err(JsonError::UnexpectedToken(
                 format!("{:?}", self.current),
-                self.position,
+                self.loc(),
             )),
         }
     }
@@ -118,7 +118,7 @@ impl<'a> Parser<'a> {
                         return Err(JsonError::ExpectedToken {
                             expected: "String".to_string(),
                             found: format!("{:?}", self.current),
-                            position: self.position,
+                            location: self.loc(),
                         })
                     }
                 };
@@ -274,6 +274,56 @@ mod tests {
         assert_eq!(
             parse("\"hello \\u4e16\\u754c\"").unwrap(),
             Value::String("hello 世界".to_string())
+        );
+    }
+
+    #[test]
+    fn test_parse_special_chars_in_string() {
+        assert_eq!(
+            parse("\"hello\\nworld\"").unwrap(),
+            Value::String("hello\nworld".to_string())
+        );
+        assert_eq!(
+            parse("\"quote: \\\"test\\\"\"").unwrap(),
+            Value::String("quote: \"test\"".to_string())
+        );
+        assert_eq!(
+            parse("\"tab\\there\"").unwrap(),
+            Value::String("tab\there".to_string())
+        );
+    }
+
+    #[test]
+    fn test_parse_large_number_precision() {
+        // f64 can precisely represent integers up to 2^53
+        let precise = parse("9007199254740992").unwrap(); // 2^53
+        assert_eq!(precise.as_f64(), Some(9007199254740992.0));
+
+        // Beyond 2^53, precision is lost — this is a known f64 limitation
+        let imprecise = parse("9007199254740993").unwrap(); // 2^53 + 1
+        // f64 cannot distinguish 2^53 and 2^53+1
+        assert_eq!(imprecise.as_f64(), Some(9007199254740992.0));
+    }
+
+    #[test]
+    fn test_parse_error_location() {
+        let err = parse("{\n  \"a\": }").unwrap_err();
+        let err_str = format!("{}", err);
+        // Should show line:col format, e.g., "Unexpected token 'RightBrace' at 2:9"
+        assert!(
+            err_str.contains("2:9") || err_str.contains("2:8"),
+            "Expected location in error message, got: {}",
+            err_str
+        );
+    }
+
+    #[test]
+    fn test_parse_deeply_nested() {
+        let input = r#"{"a": {"b": {"c": {"d": 1}}}}"#;
+        let result = parse(input).unwrap();
+        assert_eq!(
+            result.get("a").unwrap().get("b").unwrap().get("c").unwrap().get("d").unwrap(),
+            &Value::Number(1.0)
         );
     }
 }

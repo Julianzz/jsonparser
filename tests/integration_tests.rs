@@ -134,3 +134,46 @@ fn test_cli_unicode() {
         .success()
         .stdout(predicate::str::contains("Hello 世界"));
 }
+
+#[test]
+fn test_cli_filter_empty_result() {
+    let mut cmd = Command::cargo_bin("jsonparse").unwrap();
+    cmd.arg("items.name=nonexistent");
+    cmd.write_stdin(r#"{"items": [{"name": "test", "value": 1}]}"#);
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("["))
+        .stdout(predicate::str::contains("]"));
+}
+
+#[test]
+fn test_cli_filter_bool() {
+    let mut cmd = Command::cargo_bin("jsonparse").unwrap();
+    cmd.arg("items.active=true");
+    cmd.write_stdin(r#"{"items": [{"active": true, "name": "A"}, {"active": false, "name": "B"}]}"#);
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("\"name\":"))
+        .stdout(predicate::str::contains("A"));
+}
+
+#[test]
+fn test_cli_special_chars_string() {
+    let mut cmd = Command::cargo_bin("jsonparse").unwrap();
+    cmd.write_stdin(r#"{"text": "hello
+world"}"#);
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("hello"))
+        .stdout(predicate::str::contains("world"));
+}
+
+#[test]
+fn test_cli_deeply_nested() {
+    let mut cmd = Command::cargo_bin("jsonparse").unwrap();
+    cmd.arg("a.b.c.d");
+    cmd.write_stdin(r#"{"a": {"b": {"c": {"d": 99}}}}"#);
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::contains("99"));
+}

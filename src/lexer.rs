@@ -1,4 +1,4 @@
-use crate::error::JsonError;
+use crate::error::{JsonError, Location};
 
 /// Token types for JSON lexing.
 #[derive(Debug, Clone, PartialEq)]
@@ -23,6 +23,8 @@ pub struct Lexer<'a> {
     chars: std::str::Chars<'a>,
     current: Option<char>,
     position: usize,
+    line: usize,
+    column: usize,
 }
 
 impl<'a> Lexer<'a> {
@@ -34,13 +36,36 @@ impl<'a> Lexer<'a> {
             chars,
             current,
             position: 0,
+            line: 1,
+            column: 1,
         }
+    }
+
+    /// Get current line number (1-indexed).
+    pub fn line(&self) -> usize {
+        self.line
+    }
+
+    /// Get current column number (1-indexed).
+    pub fn column(&self) -> usize {
+        self.column
+    }
+
+    /// Get current location (line:column).
+    fn loc(&self) -> Location {
+        Location::new(self.line, self.column)
     }
 
     /// Advance to the next character.
     fn advance(&mut self) {
         if let Some(ch) = self.current {
             self.position += ch.len_utf8();
+            if ch == '\n' {
+                self.line += 1;
+                self.column = 1;
+            } else {
+                self.column += 1;
+            }
         }
         self.current = self.chars.next();
     }
@@ -85,7 +110,7 @@ impl<'a> Lexer<'a> {
                         other => {
                             return Err(JsonError::InvalidEscape(
                                 other.map(|c| c.to_string()).unwrap_or_else(|| "EOF".to_string()),
-                                self.position,
+                                self.loc(),
                             ));
                         }
                     }
@@ -94,7 +119,7 @@ impl<'a> Lexer<'a> {
                     result.push(ch);
                     self.advance();
                 }
-                None => return Err(JsonError::UnterminatedString(self.position)),
+                None => return Err(JsonError::UnterminatedString(self.loc())),
             }
         }
     }
@@ -108,12 +133,12 @@ impl<'a> Lexer<'a> {
                     hex.push(c);
                     self.advance();
                 }
-                _ => return Err(JsonError::InvalidHexEscape(self.position)),
+                _ => return Err(JsonError::InvalidHexEscape(self.loc())),
             }
         }
         let code = u32::from_str_radix(&hex, 16)
-            .map_err(|_| JsonError::InvalidHexEscape(self.position))?;
-        char::from_u32(code).ok_or(JsonError::InvalidHexEscape(self.position))
+            .map_err(|_| JsonError::InvalidHexEscape(self.loc()))?;
+        char::from_u32(code).ok_or(JsonError::InvalidHexEscape(self.loc()))
     }
 
     /// Read a number literal.
@@ -138,7 +163,7 @@ impl<'a> Lexer<'a> {
                     }
                 }
             }
-            _ => return Err(JsonError::InvalidNumber(self.position)),
+            _ => return Err(JsonError::InvalidNumber(self.loc())),
         }
         // Fractional part
         if let Some('.') = self.current {
@@ -154,7 +179,7 @@ impl<'a> Lexer<'a> {
                         }
                     }
                 }
-                _ => return Err(JsonError::InvalidNumber(self.position)),
+                _ => return Err(JsonError::InvalidNumber(self.loc())),
             }
         }
         // Exponent part
@@ -174,14 +199,14 @@ impl<'a> Lexer<'a> {
                         }
                     }
                 }
-                _ => return Err(JsonError::InvalidNumber(self.position)),
+                _ => return Err(JsonError::InvalidNumber(self.loc())),
             }
         }
         let end = self.position;
         let num_str = &self.input[start..end];
         num_str
             .parse::<f64>()
-            .map_err(|_| JsonError::InvalidNumber(self.position))
+            .map_err(|_| JsonError::InvalidNumber(self.loc()))
     }
 
     /// Get the next token.
@@ -224,6 +249,7 @@ impl<'a> Lexer<'a> {
             }
             Some(c) if c.is_alphabetic() => {
                 let start = self.position;
+                let start_loc = self.loc();
                 while let Some(c) = self.current {
                     if c.is_alphabetic() {
                         self.advance();
@@ -237,10 +263,10 @@ impl<'a> Lexer<'a> {
                     "true" => Ok(Token::True),
                     "false" => Ok(Token::False),
                     "null" => Ok(Token::Null),
-                    _ => Err(JsonError::UnexpectedToken(word.to_string(), start)),
+                    _ => Err(JsonError::UnexpectedToken(word.to_string(), start_loc)),
                 }
             }
-            Some(c) => Err(JsonError::UnexpectedCharacter(c, self.position)),
+            Some(c) => Err(JsonError::UnexpectedCharacter(c, self.loc())),
         }
     }
 }

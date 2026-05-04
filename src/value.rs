@@ -94,6 +94,26 @@ impl Value {
     }
 }
 
+pub fn escape_string(s: &str) -> String {
+    let mut result = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '"' => result.push_str("\\\""),
+            '\\' => result.push_str("\\\\"),
+            '\u{0008}' => result.push_str("\\b"),
+            '\u{000C}' => result.push_str("\\f"),
+            '\n' => result.push_str("\\n"),
+            '\r' => result.push_str("\\r"),
+            '\t' => result.push_str("\\t"),
+            ch if ch.is_control() => {
+                result.push_str(&format!("\\u{:04X}", ch as u32));
+            }
+            ch => result.push(ch),
+        }
+    }
+    result
+}
+
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -106,7 +126,7 @@ impl fmt::Display for Value {
                     write!(f, "{}", n)
                 }
             }
-            Value::String(s) => write!(f, "\"{}\"", s),
+            Value::String(s) => write!(f, "\"{}\"", escape_string(s)),
             Value::Array(arr) => {
                 write!(f, "[")?;
                 for (i, v) in arr.iter().enumerate() {
@@ -120,7 +140,6 @@ impl fmt::Display for Value {
             Value::Object(obj) => {
                 write!(f, "{{")?;
                 let mut first = true;
-                // Sort keys for consistent output
                 let mut keys: Vec<_> = obj.keys().collect();
                 keys.sort();
                 for k in keys {
@@ -128,7 +147,7 @@ impl fmt::Display for Value {
                         write!(f, ", ")?;
                     }
                     first = false;
-                    write!(f, "\"{}\": {}", k, obj.get(k).unwrap())?;
+                    write!(f, "\"{}\": {}", escape_string(k), obj.get(k).unwrap())?;
                 }
                 write!(f, "}}")
             }
@@ -200,5 +219,43 @@ mod tests {
         assert_eq!(format!("{}", Value::Bool(true)), "true");
         assert_eq!(format!("{}", Value::Number(42.0)), "42");
         assert_eq!(format!("{}", Value::String("hi".to_string())), "\"hi\"");
+    }
+
+    #[test]
+    fn test_display_string_escape() {
+        assert_eq!(
+            format!("{}", Value::String("hello\nworld".to_string())),
+            "\"hello\\nworld\""
+        );
+        assert_eq!(
+            format!("{}", Value::String("a\"b".to_string())),
+            "\"a\\\"b\""
+        );
+        assert_eq!(
+            format!("{}", Value::String("x\\y".to_string())),
+            "\"x\\\\y\""
+        );
+    }
+
+    #[test]
+    fn test_display_string_escape_control_chars() {
+        assert_eq!(
+            format!("{}", Value::String("a\u{0001}b".to_string())),
+            "\"a\\u0001b\""
+        );
+        assert_eq!(
+            format!("{}", Value::String("tab\there".to_string())),
+            "\"tab\\there\""
+        );
+    }
+
+    #[test]
+    fn test_display_object_escape() {
+        let mut obj = HashMap::new();
+        obj.insert("key\"x".to_string(), Value::String("val\\y".to_string()));
+        assert_eq!(
+            format!("{}", Value::Object(obj)),
+            "{\"key\\\"x\": \"val\\\\y\"}"
+        );
     }
 }

@@ -217,4 +217,65 @@ mod tests {
         let results = Query::filter(&value, "items.value=20").unwrap();
         assert_eq!(results.len(), 1);
     }
+
+    #[test]
+    fn test_filter_bool() {
+        let mut item1 = HashMap::new();
+        item1.insert("active".to_string(), Value::Bool(true));
+
+        let mut item2 = HashMap::new();
+        item2.insert("active".to_string(), Value::Bool(false));
+
+        let mut obj = HashMap::new();
+        obj.insert(
+            "items".to_string(),
+            Value::Array(vec![Value::Object(item1), Value::Object(item2)]),
+        );
+        let value = Value::Object(obj);
+
+        let results = Query::filter(&value, "items.active=true").unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].get("active").unwrap(), &Value::Bool(true));
+    }
+
+    #[test]
+    fn test_filter_empty_result() {
+        let mut item1 = HashMap::new();
+        item1.insert("name".to_string(), Value::String("Alice".to_string()));
+
+        let mut obj = HashMap::new();
+        obj.insert(
+            "items".to_string(),
+            Value::Array(vec![Value::Object(item1)]),
+        );
+        let value = Value::Object(obj);
+
+        let results = Query::filter(&value, "items.name=Bob").unwrap();
+        assert_eq!(results.len(), 0);
+    }
+
+    #[test]
+    fn test_filter_invalid_format() {
+        let value = sample_value();
+        assert!(Query::filter(&value, "invalid").is_err());
+        assert!(Query::filter(&value, "a=b=c").is_err());
+    }
+
+    #[test]
+    fn test_query_deeply_nested() {
+        let mut deep = HashMap::new();
+        deep.insert("z".to_string(), Value::Number(99.0));
+
+        let mut mid = HashMap::new();
+        mid.insert("y".to_string(), Value::Object(deep));
+
+        let mut obj = HashMap::new();
+        obj.insert("x".to_string(), Value::Object(mid));
+
+        let value = Value::Object(obj);
+        assert_eq!(
+            Query::query(&value, "x.y.z").unwrap(),
+            Some(&Value::Number(99.0))
+        );
+    }
 }

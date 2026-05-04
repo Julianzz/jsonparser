@@ -7,7 +7,10 @@ use jsonparse::{parse, pretty_print, Query, Value};
 pub fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
 
-    if args.len() > 1 && (args[1] == "-h" || args[1] == "--help") {
+    // Skip the program name, filter out cargo's `--` separator
+    let user_args: Vec<&String> = args.iter().skip(1).filter(|a| *a != "--").collect();
+
+    if !user_args.is_empty() && (user_args[0] == "-h" || user_args[0] == "--help") {
         print_help();
         return Ok(());
     }
@@ -25,7 +28,7 @@ pub fn run() -> Result<()> {
 
     let value = parse(&input).context("Failed to parse JSON")?;
 
-    let query = args.get(2).or_else(|| args.get(1));
+    let query = user_args.get(0);
 
     if let Some(q) = query {
         let q = q.trim();
@@ -137,6 +140,7 @@ fn colorize_value(val: &str) -> String {
     } else if trimmed == "true" || trimmed == "false" {
         format!("{}{}", trimmed.yellow(), suffix.white())
     } else if trimmed.starts_with('"') && trimmed.ends_with('"') {
+        // Strings are already escaped by pretty_print, just colorize
         format!("{}{}", trimmed.green(), suffix.white())
     } else if trimmed.parse::<f64>().is_ok() {
         format!("{}{}", trimmed.cyan(), suffix.white())

@@ -4,7 +4,7 @@ pub mod parser;
 pub mod query;
 pub mod value;
 
-pub use error::JsonError;
+pub use error::{JsonError, Location};
 pub use parser::parse;
 pub use query::Query;
 pub use value::Value;
@@ -33,7 +33,7 @@ fn pretty_print_internal(value: &Value, indent: usize, depth: usize, output: &mu
             }
         }
         Value::String(s) => {
-            output.push_str(&format!("{}\"{}\"", indent_str, s));
+            output.push_str(&format!("{}\"{}\"", indent_str, value::escape_string(s)));
         }
         Value::Array(arr) => {
             if arr.is_empty() {
@@ -95,7 +95,7 @@ fn pretty_print_colored_internal(value: &Value, indent: usize, depth: usize) -> 
                 format!("{}{}", indent_str, n).cyan().to_string()
             }
         }
-        Value::String(s) => format!("{}\"{}\"", indent_str, s).green().to_string(),
+        Value::String(s) => format!("{}\"{}\"", indent_str, value::escape_string(s)).green().to_string(),
         Value::Array(arr) => {
             if arr.is_empty() {
                 return format!("{}[]", indent_str).white().to_string();
