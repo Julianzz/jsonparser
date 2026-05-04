@@ -12,6 +12,11 @@ colored = "2.1"
 tempfile = "3.10"
 assert_cmd = "2.0"
 predicates = "3.1"
+criterion = "0.5"
+
+[[bench]]
+name = "parse_bench"
+harness = false
 
 [[bin]]
 name = "jsonparse"

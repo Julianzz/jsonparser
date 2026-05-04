@@ -24,9 +24,6 @@ pub enum JsonError {
     #[error("Leading zeros not allowed at {0}")]
     LeadingZero(Location),
 
-    #[error("Unexpected end of input at {0}")]
-    UnexpectedEndOfInput(Location),
-
     #[error("Expected '{expected}' but found '{found}' at {location}")]
     ExpectedToken {
         expected: String,

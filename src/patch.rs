@@ -1,5 +1,4 @@
 use crate::value::Value;
-use std::collections::HashMap;
 
 /// Errors that can occur during JSON Patch operations.
 #[derive(Debug, Clone)]
