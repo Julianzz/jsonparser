@@ -169,12 +169,11 @@ fn colorize_json(input: &str) -> String {
                     let rest = &trimmed[colon_pos + 2..];
                     let rest_trimmed = rest.trim_start();
                     let rest_indent = rest.len() - rest_trimmed.len();
-                    output.push_str(&format!("{}{}{} {}{}",
+                    output.push_str(&format!("{}{}{} {}",
                         indent_str,
                         key_part.blue(),
                         " ".repeat(rest_indent),
                         colorize_value(rest_trimmed),
-                        if rest_trimmed.ends_with(',') { ",".white().to_string() } else { String::new() },
                     ));
                 }
             } else {
